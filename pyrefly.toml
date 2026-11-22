@@ -1,0 +1,2 @@
+# Check passmark.py with the uv environment of its inline script dependencies.
+python-interpreter-find-command = ["uv", "python", "find", "--script", "passmark.py"]

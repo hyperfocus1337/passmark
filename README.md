@@ -30,6 +30,18 @@ The first argument is the recipient. All other arguments go to the script unchan
 just mark "example.com" passport-front.jpg passport-back.heic --place "Bangkok" --date 2026-11-22
 ```
 
+Resize a scan without a watermark, for example for an upload form with a file size limit. `just resize` sets the longest side to 1200 pixels and the JPEG quality to 60, and removes all metadata:
+
+```sh
+just resize passport.jpg
+```
+
+An option that you give replaces the preset, for example `just resize passport.jpg --quality 50`. To watermark and resize in one step, add the options to `just mark`:
+
+```sh
+just mark "Acme BV" passport.jpg --max-size 1600 --quality 70
+```
+
 Without just, run the script directly:
 
 ```sh
@@ -44,22 +56,31 @@ just help
 
 ## Options
 
-| Option      | Default           | Description                                                                           |
-| ----------- | ----------------- | ------------------------------------------------------------------------------------- |
-| `--to`      | (required)        | Recipient or website that gets the copy. `just mark` sets it from its first argument. |
-| `--place`   | none              | Location on the second line, for example `"Bangkok, TH"`.                             |
-| `--date`    | today             | Date on the second line and in the file name, as `YYYY-MM-DD`.                        |
-| `--color`   | `200,0,0`         | Text color as `R,G,B`, each value 0 to 255.                                           |
-| `--opacity` | `0.35`            | Text opacity, from 0 (invisible) to 1 (solid).                                        |
-| `--angle`   | `30`              | Angle of the text in degrees.                                                         |
-| `--font`    | system bold font  | Path to a `.ttf` or `.otf` font.                                                      |
-| `--out`     | next to the input | Output file. You can use it only with one input file.                                 |
+| Option       | Default           | Description                                                                                                                                                |
+| ------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--to`       | none              | Recipient or website that gets the copy. `just mark` sets it from its first argument. Without it, passmark adds no watermark and `--max-size` is required. |
+| `--place`    | none              | Location on the second line, for example `"Bangkok, TH"`.                                                                                                  |
+| `--date`     | today             | Date on the second line and in the file name, as `YYYY-MM-DD`.                                                                                             |
+| `--color`    | `200,0,0`         | Text color as `R,G,B`, each value 0 to 255.                                                                                                                |
+| `--opacity`  | `0.35`            | Text opacity, from 0 (invisible) to 1 (solid).                                                                                                             |
+| `--angle`    | `30`              | Angle of the text in degrees.                                                                                                                              |
+| `--font`     | system bold font  | Path to a `.ttf` or `.otf` font.                                                                                                                           |
+| `--max-size` | no change         | Longest side of the output in pixels. passmark only makes an image smaller.                                                                                |
+| `--quality`  | `90`              | JPEG quality, from 1 (smallest file) to 95 (best image).                                                                                                   |
+| `--out`      | next to the input | Output file. You can use it only with one input file.                                                                                                      |
 
 ## Input and output
 
-passmark reads JPEG, PNG, HEIC (iPhone photos) and WebP files. It writes each output next to its input as `<name>_<recipient>_<date>.jpg`, for example `passport_acme-bv_2026-11-22.jpg`. The input file does not change. To get a PNG, give `--out` a file name that ends in `.png`.
+passmark reads JPEG, PNG, HEIC (iPhone photos) and WebP files. The input file does not change. If one file in a batch fails, passmark shows `✗` with the error for that file and continues with the next file.
 
-If one file in a batch fails, passmark shows `✗` with the error for that file and continues with the next file.
+passmark writes each output next to its input:
+
+| Command        | Output name                     | Example                           |
+| -------------- | ------------------------------- | --------------------------------- |
+| With `--to`    | `<name>_<recipient>_<date>.jpg` | `passport_acme-bv_2026-11-22.jpg` |
+| Without `--to` | `<name>_resized.jpg`            | `passport_resized.jpg`            |
+
+To get a PNG, give `--out` a file name that ends in `.png`. `--quality` has no effect on a PNG.
 
 ## Type check
 

@@ -5,15 +5,18 @@
 # ///
 """
 passmark: stamp ID/passport scans with "who it's for, where, and when".
+Without --to it only resizes.
 
 Usage:
   passmark.py passport.jpg --to "Kasikorn Bank KYC"
   passmark.py passport.jpg --to "airbnb.com" --place "Bangkok" --date 2026-11-22
   passmark.py *.jpg --to "Acme BV" --color "0,60,200" --opacity 0.3
+  passmark.py passport.jpg --to "Acme BV" --max-size 1600 --quality 70
+  passmark.py passport.jpg --max-size 1600 --quality 70
 
-Output is written next to the input as <name>_<recipient>_<date>.jpg
-(or use --out). The watermark is burned into the pixels and all metadata
-(EXIF, GPS, camera info) is dropped.
+Output is written next to the input as <name>_<recipient>_<date>.jpg, or as
+<name>_resized.jpg without --to (or use --out). The watermark is burned into
+the pixels and all metadata (EXIF, GPS, camera info) is dropped.
 """
 
 from __future__ import annotations
@@ -64,15 +67,22 @@ def load_font(
     return ImageFont.load_default(size=size)
 
 
+def prepare(img: Image.Image, max_size: int | None) -> Image.Image:
+    base = ImageOps.exif_transpose(img).convert("RGBA")
+    if max_size:  # never enlarges
+        base.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+        assert max(base.size) <= max_size
+    return base
+
+
 def watermark(
-    img: Image.Image,
+    base: Image.Image,
     lines: list[str],
     color: tuple[int, int, int],
     opacity: float,
     angle: float,
     font_path: str | None,
 ) -> Image.Image:
-    base = ImageOps.exif_transpose(img).convert("RGBA")
     w, h = base.size
     alpha = int(255 * opacity)
 
@@ -105,14 +115,13 @@ def watermark(
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(
-        description="Watermark ID scans with recipient, place and date."
-    )
+    p = argparse.ArgumentParser(description="Watermark and resize ID scans.")
     p.add_argument(
         "files", nargs="+", type=Path, help="image files (jpg/png/heic/webp)"
     )
     p.add_argument(
-        "--to", required=True, help='who/where it is uploaded, e.g. "Kasikorn Bank KYC"'
+        "--to",
+        help='who/where it is uploaded, e.g. "Kasikorn Bank KYC"; without it, only resize',
     )
     p.add_argument("--place", help='optional location line, e.g. "Bangkok, TH"')
     p.add_argument(
@@ -126,21 +135,40 @@ def main() -> int:
     p.add_argument("--opacity", type=float, default=0.35, help="0-1 (default 0.35)")
     p.add_argument("--angle", type=float, default=30, help="degrees (default 30)")
     p.add_argument("--font", help="path to a .ttf/.otf font")
+    p.add_argument(
+        "--max-size",
+        type=int,
+        help="shrink so the longest side is at most this many pixels",
+    )
+    p.add_argument(
+        "--quality", type=int, default=90, help="JPEG quality 1-95 (default 90)"
+    )
     p.add_argument("--out", type=Path, help="output file (only with a single input)")
     args = p.parse_args()
 
     if args.out and len(args.files) > 1:
         p.error("--out only works with a single input file")
+    if not args.to and args.max_size is None:
+        p.error("give --to, --max-size, or both")
+    if args.max_size is not None and args.max_size < 1:
+        p.error("--max-size must be 1 or more")
+    if not 1 <= args.quality <= 95:
+        p.error("--quality must be from 1 to 95")
 
-    lines = [f"ONLY FOR {args.to.upper()}"]
-    lines.append(" · ".join(x for x in (args.place, args.date) if x))
+    lines = None  # no recipient: resize only
+    if args.to:
+        lines = [f"ONLY FOR {args.to.upper()}"]
+        lines.append(" · ".join(x for x in (args.place, args.date) if x))
 
     for src in args.files:
         try:
             with Image.open(src) as img:
-                result = watermark(
-                    img, lines, args.color, args.opacity, args.angle, args.font
-                )
+                # Shrink before drawing so the text stays sharp.
+                result = prepare(img, args.max_size)
+                if lines:
+                    result = watermark(
+                        result, lines, args.color, args.opacity, args.angle, args.font
+                    )
         except (
             OSError,
             ValueError,
@@ -149,12 +177,13 @@ def main() -> int:
             print(f"✗ {src}: {e}", file=sys.stderr)
             continue
 
-        out = args.out or src.with_name(f"{src.stem}_{slug(args.to)}_{args.date}.jpg")
+        tag = f"{slug(args.to)}_{args.date}" if args.to else "resized"
+        out = args.out or src.with_name(f"{src.stem}_{tag}.jpg")
         rgb = result.convert("RGB")  # flatten; saving a new image drops all metadata
         if out.suffix.lower() == ".png":
             rgb.save(out)
         else:
-            rgb.save(out, "JPEG", quality=90, optimize=True)
+            rgb.save(out, "JPEG", quality=args.quality, optimize=True)
         print(f"✓ {out}")
 
     return 0
